@@ -1,0 +1,6 @@
+.env*
+*.csv
+*.xlsx
+*.pdf
+*.docx
+node_modules/

@@ -1,0 +1,15 @@
+English–Korean lookup table (en-ko-*.mjs)
+
+Derived from the KOReader Dicts English → Korean release (2026-09-11).
+https://danielgregorini.github.io/koreader-dicts/en/en-ko/
+https://github.com/DanielGregorini/koreader-dicts/releases
+
+Changes: StarDict converted to a JavaScript lookup table. Retained Korean translations for Latin-letter headwords, up to two meanings per headword; no example sentences, English glosses or audio.
+
+This dictionary is distributed under Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+
+It is built from the following sources:
+
+  * pwn30: Princeton University WordNet 3.0
+  * wikt-en-ko: English Wiktionary via kaikki.org (wiktextract)
