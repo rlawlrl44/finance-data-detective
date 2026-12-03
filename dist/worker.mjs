@@ -1,5 +1,6 @@
 import {openCsv} from "./csv.mjs";
 import {compare,combine,quality,ROW_LIMIT,COLUMN_LIMIT} from "./analysis.mjs";
+import {profileColumns,compareFile} from "./questions.mjs";
 const files = new Map();
 let current;
 const meta=t=>({columns:t.columns,count:t.rows.length,name:t.name});
@@ -29,10 +30,10 @@ self.onmessage = async ({data:{id,type,payload}})=>{
       const tables=payload.ids.map(k=>files.get(k)).filter(Boolean);
       const t=combine(tables,payload);const inspection=quality(t);
       current={t,inspection,token:id};
-      result={...meta(t),inspection,notes:t.audit,matched:t.matched,unmatched:t.unmatched,token:id};
+      result={...meta(t),inspection,profiles:profileColumns(t),notes:t.audit,matched:t.matched,unmatched:t.unmatched,token:id};
     } else if(type==="analyze"){
       if(!current || current.token!==payload.token) throw new Error("현재 선택한 파일을 다시 확인해 주세요.");
-      result=compare(current.t,payload);
+      result=payload.mode==="loan"?compare(current.t,payload):compareFile(current.t,payload);
     } else throw new Error("지원하지 않는 분석이에요.");
     self.postMessage({id,result});
   } catch(error){ self.postMessage({id,error:error.message || "파일을 처리하지 못했어요."}); }

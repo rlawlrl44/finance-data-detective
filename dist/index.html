@@ -5,8 +5,8 @@
 <header class="top"><div class="wrap nav"><a class="logo" href="#"><span aria-hidden="true">⌕</span> 금융 데이터 탐정</a><span class="privacy">브라우저 내 처리 · GPT 호출 없음</span></div></header>
 <main>
 <section class="hero"><div class="wrap hero-grid">
-  <div><p class="eyebrow"><span></span> CASE NO. 01 / 대출</p><h1>금융의 궁금증,<br>데이터로 확인하기<span class="accent">.</span></h1><p class="hero-copy">과거 채무불이행 기록이 있는 사람은 대출 금리가 더 높았을까요? 같은 등급 안에서도 차이가 있는지 직접 확인해 보세요.</p><button id="start-demo" class="button primary">가상 예제로 시작</button><a class="jump" href="#workflow">내 파일로 분석</a></div>
-  <aside class="case-note"><span class="case-label">첫 번째 검증 질문</span><p>과거 채무불이행 기록 <b>Y / N</b><br>대출 등급과 금리 분포를 비교</p><div class="case-divider"></div><small>기록 없음(N)은 위험이 없다는 뜻이 아니에요. 과거 기록과 현재 대출 상태는 다른 변수예요.</small></aside>
+  <div><p class="eyebrow"><span></span> CASE NO. 01 / 대출</p><h1>금융의 궁금증,<br>데이터로 확인하기<span class="accent">.</span></h1><p class="hero-copy">내 파일을 올리면 컬럼과 값에 맞는 질문을 추천해요. 가상 대출 예제로 먼저 해볼 수도 있어요.</p><button id="start-demo" class="button primary">가상 예제로 시작</button><a class="jump" href="#workflow">내 파일로 분석</a></div>
+  <aside class="case-note"><span class="case-label">가상 예제의 검증 질문</span><p>과거 채무불이행 기록 <b>Y / N</b><br>대출 등급과 금리 분포를 비교</p><div class="case-divider"></div><small>기록 없음(N)은 위험이 없다는 뜻이 아니에요. 과거 기록과 현재 대출 상태는 다른 변수예요.</small></aside>
 </div></section>
 <div class="wrap workflow" id="workflow">
   <section class="card" id="sources" aria-labelledby="sources-heading">
@@ -22,28 +22,37 @@
     <details id="dictionary" hidden><summary>컬럼의 한국어 뜻과 결측값 보기</summary><p>원본 컬럼명은 그대로 두고 한국어 사전으로 뜻을 보여줘요. 약어·고유명사는 정확한 정의를 원본에서 확인하세요. <a href="./dictionary/ATTRIBUTION.txt" target="_blank" rel="noreferrer">사전 출처</a></p><div id="dictionary-table" class="scroll"></div></details>
   </section>
   <section class="card" id="question" aria-labelledby="question-heading">
-    <div class="section-top"><span class="num">02</span><div><h2 id="question-heading">무엇을 비교할까요?</h2><p>컬럼을 자동으로 골랐다면 맞는지 확인해 주세요.</p></div></div>
+    <div class="section-top"><span class="num">02</span><div><h2 id="question-heading">무엇을 비교할까요?</h2><p>파일을 불러오면 컬럼과 값에 맞는 질문을 추천해요.</p></div></div>
     <form id="analysis-form">
       <fieldset id="settings" class="fields" disabled><legend class="sr">검증 기준</legend>
-        <label>과거 채무불이행 기록 (Y / N)<select id="group" required></select></label>
-        <label>대출 금리<select id="rate" required></select></label>
-        <label>대출 등급 (선택)<select id="grade"></select></label>
-        <label>금리 표기<select id="unit"><option value="percent">퍼센트 값 · 12.5 또는 12.5%</option><option value="fraction">소수 값 · 0.125는 12.5%</option></select></label>
-        <button class="button primary" type="submit">검증 결과 보기</button>
+        <label class="full">추천 질문<select id="question-preset"></select></label>
+        <p class="question-preview full" id="active-question" aria-live="polite">파일을 먼저 불러와 주세요.</p>
+        <div id="loan-fields" class="fields full" hidden>
+          <label>과거 채무불이행 기록 (Y / N)<select id="group"></select></label>
+          <label>대출 금리<select id="rate"></select></label>
+          <label>대출 등급 (선택)<select id="grade"></select></label>
+          <label>금리 표기<select id="unit"><option value="percent">퍼센트 값 · 12.5 또는 12.5%</option><option value="fraction">소수 값 · 0.125는 12.5%</option></select></label>
+        </div>
+        <div id="generic-fields" class="fields full" hidden>
+          <label id="generic-group-wrap">나눌 기준<select id="generic-group"></select></label>
+          <label id="generic-value-wrap">비교할 숫자<select id="generic-value"></select></label>
+        </div>
+        <button class="button primary" type="submit" id="analyze" disabled>검증 결과 보기</button>
       </fieldset>
     </form><p id="analysis-status" class="status" role="status" hidden></p>
   </section>
   <section class="card" id="results" hidden aria-labelledby="result-heading">
     <div class="section-top"><span class="num">03</span><div><h2 id="result-heading" tabindex="-1">검증 결과</h2><p id="result-caption"></p></div></div>
     <div id="result-message" class="finding"></div>
-    <div class="metrics" id="metrics"></div>
+    <div id="loan-result"><div class="metrics" id="metrics"></div>
     <div class="charts"><div class="chart"><h3>금리는 어느 구간에 모였을까요?</h3><p>같은 구간으로 나눈 뒤, 각각의 그룹에서 차지하는 비율을 비교해요.</p><div id="histogram"></div></div>
     <div class="chart"><h3>등급별 인원</h3><p>과거 기록을 읽을 수 있으면 금리가 비어 있어도 이 표에는 포함돼요.</p><div id="grades" class="scroll"></div></div></div>
     <h3>같은 등급 안의 금리 비교</h3><div id="stratified" class="scroll"></div>
+    </div><div id="generic-result" class="scroll" hidden></div>
     <details open><summary>계산 근거와 제외된 행</summary><div id="basis"></div></details>
     <div class="exports"><button type="button" class="button outline" id="word">Word 보고서 저장</button><button type="button" class="button outline" id="pdf">PDF로 인쇄·저장</button><span id="export-status" role="status"></span></div>
   </section>
-  <aside class="help"><h2>왜 만들었나요?</h2><p>은행 실무에서 떠올린 질문을 ‘그럴 것 같다’에서 멈추지 않고, 데이터로 비교하고 근거를 설명하는 연습을 하려고 만들었어요. 첫 주제는 대출이지만, 데이터 파일을 점검하고 연결하는 흐름은 다른 금융 주제에도 활용할 수 있어요.</p></aside>
+  <aside class="help"><h2>왜 만들었나요?</h2><p>은행 실무에서 떠올린 질문을 ‘그럴 것 같다’에서 멈추지 않고, 데이터로 비교하고 근거를 설명하는 연습을 하려고 만들었어요. 대출은 가상 예제이고, 직접 올린 파일은 컬럼에 맞춰 검증 질문을 바꿀 수 있어요.</p></aside>
 </div>
 </main><footer class="wrap foot"><span>학습용 분석 도구이며 대출 승인이나 개인 신용평가에 쓰지 않아요.</span><span>© 2026 chelsea.xixi</span></footer>
 </body></html>

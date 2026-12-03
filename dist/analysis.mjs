@@ -135,7 +135,7 @@ export function compare(table, config) {
   }
   const Y=stats(series.Y), N=stats(series.N);
   const gap=Y.n&&N.n?Y.median-N.median:null;
-  const max = Math.max(series.Y.at(-1)??0,series.N.at(-1)??0);
+  const max = Math.max(series.Y.at(-1)??-Infinity,series.N.at(-1)??-Infinity);
   const min = Math.min(series.Y[0]??Infinity,series.N[0]??Infinity);
   const histogram = [];
   if (max>=min) {

@@ -1,4 +1,5 @@
-import {suggested,SMALL_SAMPLE} from "./analysis.mjs";
+import {SMALL_SAMPLE} from "./analysis.mjs";
+import {proposeQuestions} from "./questions.mjs";
 import {xlsxToCsv} from "./xlsx.mjs";
 import {automaticDefinition} from "./column-guide.mjs";
 import {loadColumnDictionary} from "./local-column-dictionary.mjs";
@@ -18,8 +19,8 @@ worker.onerror=()=>{for(const op of pending.values())op.reject(new Error("브라
 function call(type,payload){return new Promise((resolve,reject)=>{const id=++requestId;pending.set(id,{resolve,reject});worker.postMessage({id,type,payload})})}
 let sources=[],current=null,currentReport=null,busy=false;
 function status(el,line="",error=false){el.textContent=line;el.hidden=!line;el.classList.toggle("error",error)}
-function options(el,columns,placeholder,value){
-  el.replaceChildren(new Option(placeholder,""),...columns.map(x=>new Option(x,x)));
+function options(el,columns,placeholder,value,label=x=>x){
+  el.replaceChildren(new Option(placeholder,""),...columns.map(x=>new Option(label(x),x)));
   if(columns.includes(value))el.value=value;
 }
 const terms={
@@ -37,11 +38,54 @@ const terms={
   "loan_percent_income":"소득 대비 대출 관련 비율",
   "cb_person_cred_hist_length":"신용 거래 이력 기간",
 };
-const aliases={
-  group:["cb_person_default_on_file","historical_default","past_default","prior_default","default_history","과거 채무불이행 기록"],
-  rate:["loan_int_rate","loan_interest_rate","interest_rate","loan_rate","금리","대출 금리"],
-  grade:["loan_grade","credit_grade","grade","대출 등급","등급"]
-};
+let presets=[], questionMode="", localLabels;
+const normalizedName=n=>n.replace(/^보조 · /,"").replace(/([a-z])([A-Z])/g,"$1 $2");
+const everydayNames={segment:"고객 세그먼트",customer_segment:"고객 세그먼트",customer_type:"고객 유형",deposit_balance:"예금 잔액",exchange_rate:"환율",currency:"통화",currency_pair:"통화쌍",country:"국가",region:"지역",transaction_amount:"거래 금액",balance:"잔액",amount:"금액",branch:"지점"};
+function pretty(name){
+  if(!name)return "";
+  const base=normalizedName(name), canon=base.toLowerCase().replace(/[\s-]+/g,"_");
+  if(!/[a-z]/i.test(base))return name;
+  const known=everydayNames[canon]||terms[canon]?.split(":")[0];
+  const auto=automaticDefinition(base,localLabels);
+  const ko=known||(!auto.needsTranslation&&!auto.meaning.includes("확인하기 어려운")&&auto.meaning.length<36?auto.meaning:"");
+  return ko?`${name.startsWith("보조 · ")?"보조 · ":""}${ko} (${base})`:name;
+}
+function questionText({mode,group,value,grade}){
+  const g=group?`‘${pretty(group)}’`:"선택한 기준",v=value?`‘${pretty(value)}’`:"선택한 숫자";
+  if(mode==="loan")return "과거 채무불이행 기록이 있는 그룹과 없는 그룹의 대출 금리는 어떻게 다를까요?"+(grade?" 같은 대출 등급에서도 비교해요.":"");
+  if(mode==="grouped")return `${g}별로 ${v}의 중앙값과 분포는 어떻게 다를까요?`;
+  if(mode==="frequency")return `${g}에서 어떤 값이 가장 자주 나오고, 각각 몇 %를 차지할까요?`;
+  return `${v}의 중앙값과 범위는 어떻게 될까요?`;
+}
+const configFromForm=()=>questionMode==="loan"?{mode:"loan",group:$("group").value,rate:$("rate").value,grade:$("grade").value,unit:$("unit").value}:{mode:questionMode,group:questionMode==="summary"?"":$("generic-group").value,value:questionMode==="frequency"?"":$("generic-value").value};
+function updateQuestion(){
+  const c=configFromForm();
+  $("active-question").textContent=questionMode?questionText(c):"이 파일에서 추천할 그룹이나 숫자 컬럼을 찾지 못했어요. 컬럼명과 값을 확인해 주세요.";
+  $("analyze").disabled=!questionMode||(questionMode==="loan"?(!c.group||!c.rate||new Set([c.group,c.rate,...(c.grade?[c.grade]:[])]).size!==(c.grade?3:2)):
+    questionMode==="grouped"?(!c.group||!c.value||c.group===c.value):questionMode==="frequency"?!c.group:!c.value);
+}
+function renderPresetList(index=0){
+  $("question-preset").replaceChildren(...presets.map((p,i)=>new Option(questionText(p),String(i))));
+  if(presets[index])$("question-preset").value=String(index);
+}
+function showPreset(p,keep){
+  questionMode=p?.mode||"";
+  $("loan-fields").hidden=questionMode!=="loan";
+  $("generic-fields").hidden=!questionMode||questionMode==="loan";
+  const profiles=current.profiles;
+  if(questionMode==="loan"){
+    options($("group"),profiles.filter(x=>x.binary).map(x=>x.name),"과거 기록 컬럼 선택",keep?.group??p.group,pretty);
+    options($("rate"),profiles.filter(x=>x.numeric&&!x.mixed).map(x=>x.name),"금리 컬럼 선택",keep?.rate??p.rate,pretty);
+    options($("grade"),profiles.filter(x=>x.category).map(x=>x.name),"사용하지 않음",keep?.grade??p.grade,pretty);
+  }else if(questionMode){
+    $("generic-group-wrap").hidden=questionMode==="summary";
+    $("generic-value-wrap").hidden=questionMode==="frequency";
+    options($("generic-group"),profiles.filter(x=>x.category).map(x=>x.name),"기준 컬럼 선택",keep?.group??p.group,pretty);
+    options($("generic-value"),profiles.filter(x=>x.numeric&&!x.mixed).map(x=>x.name),"숫자 컬럼 선택",keep?.value??p.value,pretty);
+  }
+  updateQuestion();
+}
+$("question-preset").addEventListener("change",()=>{invalidateResult();showPreset(presets[Number($("question-preset").value)]);});
 function readTable(holder,head,rows){
   const t=node("table"),thead=node("thead"),tbody=node("tbody"),hr=node("tr");
   for(const title of head){const th=node("th",title);th.scope="col";hr.append(th)}
@@ -63,9 +107,9 @@ function showFiles(){
   }
 }
 function busyFiles(value){busy=value;$("files").disabled=value;$("start-demo").disabled=value;showFiles()}
-function setSources(){
+function setSources(prefer){
   showFiles();
-  const old=$("single").value;
+  const old=prefer||$("single").value;
   $("single").replaceChildren(...sources.map(f=>new Option(f.name,f.id)));
   if(sources.some(f=>f.id===old))$("single").value=old;
   if(sources.length===1)$("single").value=sources[0].id;
@@ -85,7 +129,7 @@ async function addFiles(list){
   const files=Array.from(list??[]);
   if(!files.length)return;
   if(files.length+sources.length>3){status($("file-status"),"최대 3개까지 올릴 수 있어요. 먼저 필요 없는 파일을 빼 주세요.",true);return}
-  busyFiles(true);const messages=[];
+  busyFiles(true);const messages=[];let firstAdded;
   for(const file of files){
     try{
       const extension=file.name.split(".").at(-1).toLowerCase();
@@ -97,11 +141,12 @@ async function addFiles(list){
       const id=String(++fileSeq);
       const meta=await call("load",{fileId:id,file:input,name:file.name});
       sources.push({...meta,id});
+      firstAdded ||= id;
     }catch(error){messages.push(file.name+": "+error.message)}
   }
   busyFiles(false);
   status($("file-status"),messages.length?messages.join("\n"):"파일을 읽었어요. 검증할 컬럼을 확인해 주세요.",!!messages.length);
-  setSources();
+  setSources($("mode").value==="single"?firstAdded:undefined);
 }
 $("files").addEventListener("change",e=>{const list=Array.from(e.target.files);e.target.value="";addFiles(list)});
 const drop=$("drop");
@@ -121,16 +166,20 @@ $("start-demo").addEventListener("click",async()=>{
   }catch(e){status($("file-status"),e.message,true)}finally{busyFiles(false)}
 });
 for(const id of ["mode","single","left-key","right-key"])$(id).addEventListener("change",refresh);
-for(const id of ["group","rate","grade","unit"])$(id).addEventListener("change",invalidateResult);
+for(const id of ["group","rate","grade","unit","generic-group","generic-value"])$(id).addEventListener("change",()=>{invalidateResult();updateQuestion()});
 async function refresh(){
   const own=++seq;
-  const preserve=Object.fromEntries(["group","rate","grade"].map(x=>[x,$(x).value]));
-  invalidateResult();current=null;$("settings").disabled=true;$("dictionary").hidden=true;
+
+  invalidateResult();current=null;questionMode="";presets=[];localLabels=undefined;
+  $("settings").disabled=true;$("dictionary").hidden=true;
+  $("loan-fields").hidden=true;$("generic-fields").hidden=true;$("analyze").disabled=true;
+  $("question-preset").replaceChildren();
+  $("active-question").textContent=sources.length?"분석할 파일과 컬럼을 확인하는 중이에요.":"파일을 먼저 불러와 주세요.";
   const mode=$("mode").value;
   $("single-wrap").hidden=mode!=="single";$("keys").hidden=mode!=="join";
   if(!sources.length){status($("audit-status"));return}
   if(mode==="join"&&(!$("left-key").value||!$("right-key").value)){
-    status($("audit-status"),"기준 파일과 보조 파일에서 연결할 컬럼을 하나씩 골라 주세요.");return;
+    status($("audit-status"),"기준 파일과 보조 파일에서 연결할 컬럼을 하나씩 골라 주세요.");$("active-question").textContent="파일을 연결할 기준을 먼저 선택해 주세요.";return;
   }
   status($("audit-status"),"파일 기준과 행 수 확인 중…");
   try{
@@ -138,15 +187,25 @@ async function refresh(){
     const t=await call("combine",{mode,ids,leftKey:$("left-key").value,rightKey:$("right-key").value});
     if(own!==seq)return;
     current=t;
-    for(const id of ["group","rate","grade"]){
-      options($(id),t.columns,id==="grade"?"사용하지 않음":"컬럼을 선택해 주세요",t.columns.includes(preserve[id])?preserve[id]:suggested(t.columns,aliases[id]));
-    }
     if(t.unmatched!==undefined&&t.matched===0){status($("audit-status"),"일치 행이 0개예요. 기준값이나 날짜 형식을 확인해 주세요.\n"+t.notes.join("\n"),true)}
     else status($("audit-status"),`분석 대상 ${num(t.count)}행 · 완전 중복 ${num(t.inspection.duplicates)}행 · 결측 셀 ${num(t.inspection.blanks)}개\n`+t.notes.join("\n"));
     $("dictionary").hidden=false;
-    $("settings").disabled=t.matched===0;
+    if(t.matched===0){
+      $("active-question").textContent="일치하는 행이 없어 질문을 추천할 수 없어요.";
+    }else{
+      presets=proposeQuestions(t.profiles);$("unit").value="percent";
+      renderPresetList();
+      showPreset(presets[0]);
+      $("settings").disabled=!presets.length;
+      if(presets.length)loadColumnDictionary(t.columns.map(n=>normalizedName(n).toLowerCase())).then(dict=>{
+        if(current!==t)return;
+        localLabels=dict;
+        const index=Number($("question-preset").value), keep=configFromForm();
+        renderPresetList(index);showPreset(presets[index],keep);
+      }).catch(()=>{});
+    }
     if($("dictionary").open) paintDictionary();
-  }catch(error){if(own===seq)status($("audit-status"),error.message,true)}
+  }catch(error){if(own===seq){status($("audit-status"),error.message,true);$("active-question").textContent="파일을 분석할 수 없어 질문을 추천하지 못했어요.";}}
 }
 let dictionarySeq=0;
 async function paintDictionary(){
@@ -182,6 +241,7 @@ function buildHistogram(result){
   }
 }
 function showResults(t,config,result){
+  $("loan-result").hidden=false;$("generic-result").hidden=true;
   const {Y,N,gap,audit,small}=result;
   $("result-caption").textContent=t.name+" · 금리 비교에 사용한 행 "+num(result.used)+" / "+num(t.count);
   let finding;
@@ -220,13 +280,47 @@ function showResults(t,config,result){
   $("results").hidden=false;
   $("result-heading").focus();
 }
+function showFileResults(t,c,result){
+  $("loan-result").hidden=true;$("generic-result").hidden=false;
+  const {groups,total,audit}=result;
+  const freq=c.mode==="frequency", summary=c.mode==="summary";
+  const fixed=x=>x===null||x===undefined?"—":num(x)+(result.unit==="percent"?"%":"");
+  const sorted=groups.filter(g=>g.n).sort((a,b)=>freq?b.n-a.n:b.median-a.median);
+  const leader=sorted[0], next=sorted[1];
+  const share=g=>total?pct(g.n/total*100):"—";
+  let finding="비교에 사용할 유효한 값이 없어요.";
+  if(leader){
+    if(summary)finding=`중앙값은 ${fixed(leader.median)}, 최솟값은 ${fixed(leader.min)}, 최댓값은 ${fixed(leader.max)}예요.`;
+    else if(freq)finding=next&&leader.n===next.n?`가장 많이 나온 값이 여러 개예요. 각각 ${num(leader.n)}행(${share(leader)})이에요.`:`‘${leader.label}’이(가) ${num(leader.n)}행(${share(leader)})으로 가장 많이 나왔어요.`;
+    else if(!next)finding=`유효한 숫자가 있는 그룹은 ‘${leader.label}’ 하나뿐이라 그룹 간 차이는 비교할 수 없어요.`;
+    else if(leader.median===next.median)finding=`중앙값이 가장 높은 그룹이 여러 개예요. 중앙값은 ${fixed(leader.median)}입니다.`;
+    else finding=`이 파일에서 중앙값이 가장 높은 그룹은 ‘${leader.label}’(${fixed(leader.median)})이에요.`;
+    if(!freq&&groups.some(g=>g.n>0&&g.n<SMALL_SAMPLE))finding+=` 유효한 값이 ${SMALL_SAMPLE}개 미만인 결과는 참고용이에요.`;
+  }
+  $("result-caption").textContent=`${t.name} · 유효 ${num(total)}행 / ${num(t.count)}행`;
+  $("result-message").textContent=finding;
+  const fields=freq?["값","행 수","비율"]:["그룹","유효 행","중앙값","평균","가운데 50%","최솟값","최댓값"];
+  const display=groups.map(g=>freq?[g.label,num(g.n),share(g)]:[g.label,num(g.n),fixed(g.median),fixed(g.mean),g.n?`${fixed(g.q1)} ~ ${fixed(g.q3)}`:"—",fixed(g.min),fixed(g.max)]);
+  if(display.length)readTable($("generic-result"),fields,display);
+  else $("generic-result").replaceChildren();
+  const basis=[...t.notes,`전체 ${num(t.count)}행 중 ${num(total)}행을 사용했어요. 제외된 행: 기준값 없음 ${num(audit.missingGroup)}행, 숫자값 없음 ${num(audit.missingValue)}행, 숫자로 읽을 수 없음 ${num(audit.invalidValue)}행.`,
+    `완전 중복 추가 행 ${num(t.inspection.duplicates)}개는 자동으로 지우지 않았어요.`,
+    freq?"비율은 기준값이 있는 전체 행을 분모로 계산했어요.": "가운데 50%는 25~75백분위 범위예요. 이 파일 안의 차이를 설명하는 결과이며, 원인이나 모집단 차이를 입증하지 않아요."];
+  $("basis").replaceChildren(...basis.map(x=>node("p",x)));
+  currentReport={title:"금융 데이터 탐정 · 검증 보고서",datasetName:"금융 데이터 탐정",sections:[
+    {heading:"1. 검증 질문",paragraphs:[questionText(c),`작성일: ${localeDate.format(new Date())}`,`분석 파일: ${t.name}`]},
+    {heading:"2. 비교 결과",paragraphs:[finding,...display.map(r=>r.map((x,i)=>fields[i]+": "+x).join(" · "))]},
+    {heading:"3. 계산 근거와 해석 한계",paragraphs:basis}
+  ]};
+  $("results").hidden=false;$("result-heading").focus();
+}
 $("analysis-form").addEventListener("submit",async event=>{
-  event.preventDefault();if(!current)return;
+  event.preventDefault();if(!current||$("analyze").disabled)return;
   const t=current,id=++runId;
-  const config={group:$("group").value,rate:$("rate").value,grade:$("grade").value,unit:$("unit").value,token:t.token};
+  const config={...configFromForm(),token:t.token};
   currentReport=null;$("results").hidden=true;
-  status($("analysis-status"),"두 그룹의 금리와 등급을 비교하고 있어요.");
-  try{const result=await call("analyze",config);if(id===runId&&current===t){status($("analysis-status"));showResults(t,config,result)}}
+  status($("analysis-status"),"선택한 컬럼으로 검증 중이에요.");
+  try{const result=await call("analyze",config);if(id===runId&&current===t){status($("analysis-status"));(config.mode==="loan"?showResults:showFileResults)(t,config,result)}}
   catch(error){if(id===runId)status($("analysis-status"),error.message,true)}
 });
 $("word").onclick=()=>{if(currentReport){try{downloadReportDocx(currentReport);$("export-status").textContent="Word 다운로드를 시작했어요."}catch(e){$("export-status").textContent=e.message}}};
