@@ -39,7 +39,7 @@
         </div>
         <button class="button primary" type="submit" id="analyze" disabled>검증 결과 보기</button>
       </fieldset>
-    </form><p id="analysis-status" class="status" role="status" hidden></p>
+    </form><a class="jump stat-jump" href="#ttest">두 그룹 평균 비교(t검정)</a><p id="analysis-status" class="status" role="status" hidden></p>
   </section>
   <section class="card" id="results" hidden aria-labelledby="result-heading">
     <div class="section-top"><span class="num">03</span><div><h2 id="result-heading" tabindex="-1">검증 결과</h2><p id="result-caption"></p></div></div>
@@ -48,9 +48,37 @@
     <div class="charts"><div class="chart"><h3>금리는 어느 구간에 모였을까요?</h3><p>같은 구간으로 나눈 뒤, 각각의 그룹에서 차지하는 비율을 비교해요.</p><div id="histogram"></div></div>
     <div class="chart"><h3>등급별 인원</h3><p>과거 기록을 읽을 수 있으면 금리가 비어 있어도 이 표에는 포함돼요.</p><div id="grades" class="scroll"></div></div></div>
     <h3>같은 등급 안의 금리 비교</h3><div id="stratified" class="scroll"></div>
-    </div><div id="generic-result" class="scroll" hidden></div>
+    </div><div id="file-graph" hidden></div><div id="generic-result" class="scroll" hidden></div>
     <details open><summary>계산 근거와 제외된 행</summary><div id="basis"></div></details>
     <div class="exports"><button type="button" class="button outline" id="word">Word 보고서 저장</button><button type="button" class="button outline" id="pdf">PDF로 인쇄·저장</button><span id="export-status" role="status"></span></div>
+  </section>
+  <section class="card" id="ttest" aria-labelledby="ttest-heading">
+    <div class="section-top"><span class="num" aria-hidden="true">＋</span><div><h2 id="ttest-heading">두 그룹 평균 비교(t검정)</h2><p>예: 과거 채무불이행 기록이 있는 그룹과 없는 그룹의 평균 금리가 다를까요?</p></div></div>
+    <p id="test-hint" class="question-preview" role="status">먼저 비교할 파일을 불러와 주세요.</p>
+    <form id="test-form">
+      <fieldset id="test-fields" class="fields" disabled><legend class="sr">Welch t검정 기준</legend>
+        <label>그룹을 나눌 컬럼<select id="test-group"></select></label>
+        <label>평균을 낼 숫자 컬럼<select id="test-value"></select></label>
+        <label>그룹 A<select id="test-a"></select></label>
+        <label>그룹 B<select id="test-b"></select></label>
+        <label>숫자 표기<select id="test-unit"><option value="auto">원본 단위 그대로</option><option value="percent">퍼센트 값 · 12.5 = 12.5%</option><option value="fraction">소수 비율 · 0.125 = 12.5%</option></select></label>
+        <button id="test-submit" class="button primary" disabled>t검정 결과와 그래프 보기</button>
+      </fieldset>
+    </form>
+    <p id="test-status" class="status" role="status" hidden></p>
+    <div id="test-result" hidden>
+      <h3 id="test-result-heading" tabindex="-1">Welch t검정 결과</h3>
+      <p id="test-finding" class="finding"></p>
+      <div id="test-metrics" class="metrics"></div>
+      <div id="test-graphs"></div>
+      <p id="test-audit"></p>
+      <details><summary>검정 기준과 해석 주의사항</summary>
+        <p>귀무가설은 두 모집단의 평균 차이가 0이라는 것입니다. Welch 양측 t검정은 어느 쪽이 더 큰지 미리 정하지 않고 평균 차이를 확인하며, 두 그룹의 분산이 같다고 가정하지 않습니다.</p>
+        <p>두 그룹의 관측값은 서로 독립이어야 해요. 같은 고객의 전후 값 또는 반복 측정에는 이 검정을 쓰지 마세요. 표본이 적거나 한쪽으로 심하게 치우치고 이상값이 많다면 결과를 신중하게 읽어야 해요.</p>
+        <p>p값이 0.05 이상이어도 평균이 같다는 뜻은 아니에요. 차이가 있어도 원인이나 실무상 중요성을 입증하지는 못해요. 여러 조합을 반복해 검정하면 우연히 작은 p값이 나올 수 있어요.</p>
+        <p><a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/diffmean.htm" target="_blank" rel="noreferrer">계산 방법 출처: NIST</a></p>
+      </details>
+    </div>
   </section>
   <aside class="help"><h2>왜 만들었나요?</h2><p>은행 실무에서 떠올린 질문을 ‘그럴 것 같다’에서 멈추지 않고, 데이터로 비교하고 근거를 설명하는 연습을 하려고 만들었어요. 대출은 가상 예제이고, 직접 올린 파일은 컬럼에 맞춰 검증 질문을 바꿀 수 있어요.</p></aside>
 </div>

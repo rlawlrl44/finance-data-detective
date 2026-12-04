@@ -1,6 +1,7 @@
 import {openCsv} from "./csv.mjs";
 import {compare,combine,quality,ROW_LIMIT,COLUMN_LIMIT} from "./analysis.mjs";
 import {profileColumns,compareFile} from "./questions.mjs";
+import {groupLevels,runWelch} from "./ttest.mjs";
 const files = new Map();
 let current;
 const meta=t=>({columns:t.columns,count:t.rows.length,name:t.name});
@@ -31,6 +32,9 @@ self.onmessage = async ({data:{id,type,payload}})=>{
       const t=combine(tables,payload);const inspection=quality(t);
       current={t,inspection,token:id};
       result={...meta(t),inspection,profiles:profileColumns(t),notes:t.audit,matched:t.matched,unmatched:t.unmatched,token:id};
+    } else if(type==="test-levels"||type==="welch"){
+      if(!current || current.token!==payload.token) throw new Error("현재 선택한 파일을 다시 확인해 주세요.");
+      result=type==="test-levels"?groupLevels(current.t,payload.group):runWelch(current.t,payload);
     } else if(type==="analyze"){
       if(!current || current.token!==payload.token) throw new Error("현재 선택한 파일을 다시 확인해 주세요.");
       result=payload.mode==="loan"?compare(current.t,payload):compareFile(current.t,payload);
