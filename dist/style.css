@@ -40,3 +40,5 @@
 .stat-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
 .stat-axis span:nth-child(2){text-align:center}.stat-axis span:last-child{text-align:right}
 @media print{#ttest{display:none!important}.stat-chart{break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+.exports{display:grid;gap:7px}.export-actions{display:flex;gap:8px;flex-wrap:wrap}.export-status{margin:0;overflow-wrap:anywhere}.export-status:empty,.export-actions:not(:has(:not([hidden]))){display:none}.export-error{color:#822e36}.save-title{font-size:clamp(1.6rem,5vw,2.4rem)}

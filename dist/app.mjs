@@ -4,7 +4,7 @@ import {proposeQuestions} from "./questions.mjs";
 import {xlsxToCsv} from "./xlsx.mjs";
 import {automaticDefinition} from "./column-guide.mjs";
 import {loadColumnDictionary} from "./local-column-dictionary.mjs";
-import {downloadReportDocx} from "./report.mjs";
+import {setupExport} from "./export-files.mjs";
 const $=id=>document.getElementById(id);
 const node=(tag,val,cls)=>{const el=document.createElement(tag);if(val!==undefined)el.textContent=val;if(cls)el.className=cls;return el};
 const fmt=new Intl.NumberFormat("ko-KR",{maximumFractionDigits:2});
@@ -18,7 +18,9 @@ const pending=new Map();
 worker.onmessage=({data:{id,result,error}})=>{const op=pending.get(id);if(!op)return;pending.delete(id);if(error)op.reject(new Error(error));else op.resolve(result)};
 worker.onerror=()=>{for(const op of pending.values())op.reject(new Error("브라우저 작업이 멈췄어요. 페이지를 새로고침해 주세요."));pending.clear()};
 function call(type,payload){return new Promise((resolve,reject)=>{const id=++requestId;pending.set(id,{resolve,reject});worker.postMessage({id,type,payload})})}
-let sources=[],current=null,currentReport=null,busy=false;
+let sources=[],current=null,currentReport=null,currentTestReport=null,busy=false;
+const resetExport=setupExport($("report-exports"),()=>currentReport);
+const resetTestExport=setupExport($("test-exports"),()=>currentTestReport);
 function status(el,line="",error=false){el.textContent=line;el.hidden=!line;el.classList.toggle("error",error)}
 function options(el,columns,placeholder,value,label=x=>x){
   el.replaceChildren(new Option(placeholder,""),...columns.map(x=>new Option(label(x),x)));
@@ -95,7 +97,7 @@ function readTable(holder,head,rows){
   holder.replaceChildren(t);
 }
 function invalidateResult(){
-  runId++;$("results").hidden=true;currentReport=null;status($("analysis-status"));
+  runId++;$("results").hidden=true;currentReport=null;resetExport();status($("analysis-status"));
 }
 function showFiles(){
   $("file-list").replaceChildren();
@@ -323,18 +325,16 @@ $("analysis-form").addEventListener("submit",async event=>{
   event.preventDefault();if(!current||$("analyze").disabled)return;
   const t=current,id=++runId;
   const config={...configFromForm(),token:t.token};
-  currentReport=null;$("results").hidden=true;
+  currentReport=null;resetExport();$("results").hidden=true;
   status($("analysis-status"),"선택한 컬럼으로 검증 중이에요.");
   try{const result=await call("analyze",config);if(id===runId&&current===t){status($("analysis-status"));(config.mode==="loan"?showResults:showFileResults)(t,config,result)}}
   catch(error){if(id===runId)status($("analysis-status"),error.message,true)}
 });
-$("word").onclick=()=>{if(currentReport){try{downloadReportDocx(currentReport);$("export-status").textContent="Word 다운로드를 시작했어요."}catch(e){$("export-status").textContent=e.message}}};
-$("pdf").onclick=()=>{if(currentReport){$("export-status").textContent="인쇄 창에서 PDF로 저장을 선택해 주세요.";window.print()}};
 
 let testSeq=0, levelSeq=0;
 const testIds=["test-group","test-value","test-a","test-b","test-unit"];
 function clearTest(){
-  testSeq++;$("test-result").hidden=true;status($("test-status"));$("test-graphs").replaceChildren();
+  testSeq++;currentTestReport=null;resetTestExport();$("test-result").hidden=true;status($("test-status"));$("test-graphs").replaceChildren();
 }
 function testColumns(t){
   return {groups:t.profiles.filter(x=>x.category&&x.size>=2).map(x=>x.name),values:t.profiles.filter(x=>x.numeric).map(x=>x.name)};
@@ -423,6 +423,11 @@ $("test-form").addEventListener("submit",async e=>{
     testGraphs($("test-graphs"),labels,r,m,d);
     const u=r.audit;
     $("test-audit").textContent=`${pretty(group)}으로 그룹을 나누고 ${pretty(value)}의 평균을 비교했어요. 전체 ${num(t.count)}행 중 ${num(r.groups[0].n+r.groups[1].n)}행 사용 · 다른 그룹 ${num(u.other)}행 · 그룹 결측 ${num(u.missingGroup)}행 · 숫자 결측 ${num(u.missingValue)}행 · 숫자 형식·범위 오류 ${num(u.invalidValue)}행 제외. ${loanRate?"대출 예제와 같은 기준으로 0~100% 범위만 사용했어요. ":""}중복행은 자동으로 지우지 않았어요.`;
+    currentTestReport={title:"금융 데이터 탐정 · Welch t검정 보고서",datasetName:"금융 데이터 탐정 t검정",sections:[
+      {heading:"1. 비교한 데이터",paragraphs:[`작성일: ${localeDate.format(new Date())}`,`분석 파일: ${t.name}`,`비교 질문: ${pretty(group)}의 두 그룹에서 ${pretty(value)} 평균은 다를까?`,`그룹 A: ${a} / 그룹 B: ${b}`]},
+      {heading:"2. 검정 결과",paragraphs:[$("test-finding").textContent,...stats.map(([label,val,note])=>`${label}: ${val} · ${note}`)]},
+      {heading:"3. 계산에 사용한 행과 주의점",paragraphs:[$("test-audit").textContent,"Welch 양측 t검정 · 유의수준 5%. 두 그룹의 관측값이 서로 독립이어야 합니다. 전후·반복 측정에는 이 검정을 사용하지 않습니다.","p값이 0.05 이상이어도 평균이 같다는 뜻은 아닙니다. 차이만으로 인과관계나 실무상의 중요성을 입증할 수 없습니다."]}
+    ]};
     $("test-result").hidden=false;$("test-result-heading").focus();
   }catch(err){if(run===testSeq)status($("test-status"),err.message,true);}
 });
